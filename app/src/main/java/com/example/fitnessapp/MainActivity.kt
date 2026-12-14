@@ -77,7 +77,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.updateAll
 import com.example.fitnessapp.steps.StepTracker
 import com.example.fitnessapp.steps.StepsDatabaseHelper
 import com.example.fitnessapp.steps.StepsTrackScreen
@@ -211,7 +210,7 @@ class MainActivity : ComponentActivity() {
                         val updated = StepTracker.onSensorReading(this@MainActivity, prefs, total)
                         if (updated != steps) {
                             steps = updated
-                            scope.launch { StepsWidget().updateAll(this@MainActivity) }
+                            scope.launch { StepsWidget.updateAllWidgets(this@MainActivity) }
                         }
                     }
 
@@ -267,6 +266,10 @@ class MainActivity : ComponentActivity() {
                 waterWidgetDark = WaterPrefs.getWaterWidgetDark(this@MainActivity, prefs)
                 waterPresets = WaterPrefs.getPresets(prefs)
                 selectedWaterButtons = WaterPrefs.getSelectedButtons(prefs)
+                scope.launch {
+                    StepsWidget.updateAllWidgets(this@MainActivity)
+                    WaterWidget.updateAllWidgets(this@MainActivity)
+                }
                 onDispose {
                     prefs.unregisterOnSharedPreferenceChangeListener(listener)
                 }
@@ -314,14 +317,14 @@ class MainActivity : ComponentActivity() {
                                     val next = !stepsWidgetDark
                                     stepsWidgetDark = next
                                     WaterPrefs.setStepsWidgetDark(prefs, next)
-                                    scope.launch { StepsWidget().updateAll(this@MainActivity) }
+                                    scope.launch { StepsWidget.updateAllWidgets(this@MainActivity) }
                                 },
                                 onToggleWaterWidgetTheme = {
                                     WaterPrefs.triggerWaterHaptic(this@MainActivity)
                                     val next = !waterWidgetDark
                                     waterWidgetDark = next
                                     WaterPrefs.setWaterWidgetDark(prefs, next)
-                                    scope.launch { WaterWidget().updateAll(this@MainActivity) }
+                                    scope.launch { WaterWidget.updateAllWidgets(this@MainActivity) }
                                 },
                                 onResetSteps = {
                                     WaterPrefs.triggerWaterHaptic(this@MainActivity)
@@ -356,7 +359,7 @@ class MainActivity : ComponentActivity() {
                                     WaterPrefs.triggerWaterHaptic(this@MainActivity)
                                     WaterPrefs.recordWaterAdd(this@MainActivity, prefs, delta)
                                     waterMl = prefs.getInt(WaterPrefs.KEY_WATER, 0)
-                                    scope.launch { WaterWidget().updateAll(this@MainActivity) }
+                                    scope.launch { WaterWidget.updateAllWidgets(this@MainActivity) }
                                 },
                                 onResetWater = {
                                     WaterPrefs.triggerWaterHaptic(this@MainActivity)
@@ -413,7 +416,7 @@ class MainActivity : ComponentActivity() {
                                 onDeleteLogEntry = { log ->
                                     WaterPrefs.deleteWaterLog(this@MainActivity, prefs, log)
                                     waterMl = prefs.getInt(WaterPrefs.KEY_WATER, 0)
-                                    scope.launch { WaterWidget().updateAll(this@MainActivity) }
+                                    scope.launch { WaterWidget.updateAllWidgets(this@MainActivity) }
                                     trackRefreshTick++
                                 },
                                 onDeleteDayRecord = { date ->
@@ -421,7 +424,7 @@ class MainActivity : ComponentActivity() {
                                     if (date == WaterDatabaseHelper.todayDateString()) {
                                         WaterPrefs.resetTodayWater(this@MainActivity, prefs)
                                         waterMl = 0
-                                        scope.launch { WaterWidget().updateAll(this@MainActivity) }
+                                        scope.launch { WaterWidget.updateAllWidgets(this@MainActivity) }
                                     }
                                     trackRefreshTick++
                                 },
@@ -440,12 +443,12 @@ class MainActivity : ComponentActivity() {
                                     selectedWaterButtons = updatedSelected
                                     WaterPrefs.savePresets(prefs, updatedPresets)
                                     WaterPrefs.saveSelectedButtons(prefs, updatedSelected)
-                                    scope.launch { WaterWidget().updateAll(this@MainActivity) }
+                                    scope.launch { WaterWidget.updateAllWidgets(this@MainActivity) }
                                 },
                                 onConfirmSelection = { confirmed ->
                                     selectedWaterButtons = confirmed
                                     WaterPrefs.saveSelectedButtons(prefs, confirmed)
-                                    scope.launch { WaterWidget().updateAll(this@MainActivity) }
+                                    scope.launch { WaterWidget.updateAllWidgets(this@MainActivity) }
                                     currentScreen = AppScreen.Dashboard
                                 },
                                 onBack = { currentScreen = AppScreen.Dashboard }
@@ -469,7 +472,7 @@ class MainActivity : ComponentActivity() {
                                     if (date == WaterDatabaseHelper.todayDateString()) {
                                         StepTracker.resetTodaySteps(this@MainActivity, prefs)
                                         steps = 0
-                                        scope.launch { StepsWidget().updateAll(this@MainActivity) }
+                                        scope.launch { StepsWidget.updateAllWidgets(this@MainActivity) }
                                     }
                                     stepsRefreshTick++
                                 },
@@ -489,12 +492,12 @@ class MainActivity : ComponentActivity() {
                                     GoalEditTarget.Steps -> {
                                         stepsGoal = newGoal
                                         WaterPrefs.saveStepsGoal(this@MainActivity, prefs, newGoal)
-                                        scope.launch { StepsWidget().updateAll(this@MainActivity) }
+                                        scope.launch { StepsWidget.updateAllWidgets(this@MainActivity) }
                                     }
                                     GoalEditTarget.Water -> {
                                         waterGoalMl = newGoal
                                         WaterPrefs.saveWaterGoal(this@MainActivity, prefs, newGoal)
-                                        scope.launch { WaterWidget().updateAll(this@MainActivity) }
+                                        scope.launch { WaterWidget.updateAllWidgets(this@MainActivity) }
                                     }
                                 }
                                 editingGoal = null
@@ -512,12 +515,12 @@ class MainActivity : ComponentActivity() {
                                     GoalEditTarget.Steps -> {
                                         StepTracker.resetTodaySteps(this@MainActivity, prefs)
                                         steps = 0
-                                        scope.launch { StepsWidget().updateAll(this@MainActivity) }
+                                        scope.launch { StepsWidget.updateAllWidgets(this@MainActivity) }
                                     }
                                     GoalEditTarget.Water -> {
                                         WaterPrefs.resetTodayWater(this@MainActivity, prefs)
                                         waterMl = 0
-                                        scope.launch { WaterWidget().updateAll(this@MainActivity) }
+                                        scope.launch { WaterWidget.updateAllWidgets(this@MainActivity) }
                                     }
                                 }
                                 confirmReset = null

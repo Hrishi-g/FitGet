@@ -1,5 +1,7 @@
 package com.example.fitnessapp.water
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.collectAsState
@@ -17,11 +19,11 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -42,7 +44,9 @@ import androidx.glance.unit.ColorProvider
 import com.example.fitnessapp.MainActivity
 import com.example.fitnessapp.R
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.merge
 
 private val WaterAmountKey = ActionParameters.Key<Int>("water_amount_ml")
 
@@ -72,27 +76,34 @@ class WaterWidget : GlanceAppWidget() {
         }
 
         val initialState = readState(prefs)
-        val stateFlow = callbackFlow {
-            val listener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
-                if (
-                    key == null ||
-                    key == WaterPrefs.KEY_WATER ||
-                    key == WaterPrefs.KEY_WATER_GOAL ||
-                    key == WaterPrefs.KEY_WATER_SELECTED ||
-                    key == WaterPrefs.KEY_WATER_PRESETS ||
-                    key == WaterPrefs.KEY_WATER_THEME ||
-                    key == WaterPrefs.KEY_LAST_WATER_AMOUNT ||
-                    key == WaterPrefs.KEY_LAST_WATER_TIME
-                ) {
-                    trySend(readState(sharedPrefs))
+        val stateFlow = merge(
+            callbackFlow {
+                val listener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
+                    if (
+                        key == null ||
+                        key == WaterPrefs.KEY_WATER ||
+                        key == WaterPrefs.KEY_WATER_GOAL ||
+                        key == WaterPrefs.KEY_WATER_SELECTED ||
+                        key == WaterPrefs.KEY_WATER_PRESETS ||
+                        key == WaterPrefs.KEY_WATER_THEME ||
+                        key == WaterPrefs.KEY_LAST_WATER_AMOUNT ||
+                        key == WaterPrefs.KEY_LAST_WATER_TIME
+                    ) {
+                        trySend(readState(sharedPrefs))
+                    }
+                }
+                prefs.registerOnSharedPreferenceChangeListener(listener)
+                trySend(readState(prefs))
+                awaitClose {
+                    prefs.unregisterOnSharedPreferenceChangeListener(listener)
+                }
+            },
+            callbackFlow {
+                refreshTrigger.collect {
+                    trySend(readState(prefs))
                 }
             }
-            prefs.registerOnSharedPreferenceChangeListener(listener)
-            trySend(readState(prefs))
-            awaitClose {
-                prefs.unregisterOnSharedPreferenceChangeListener(listener)
-            }
-        }
+        )
 
         provideContent {
             val state by stateFlow.collectAsState(initial = initialState)
@@ -299,6 +310,25 @@ class WaterWidget : GlanceAppWidget() {
             }
         }
     }
+
+    companion object {
+        private val refreshTrigger = MutableStateFlow(0)
+
+        suspend fun updateAllWidgets(context: Context) {
+            refreshTrigger.value += 1
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            val glanceManager = GlanceAppWidgetManager(context)
+            val ids = appWidgetManager.getAppWidgetIds(
+                ComponentName(context, WaterWidgetReceiver::class.java)
+            )
+            ids.forEach { appWidgetId ->
+                runCatching {
+                    val glanceId = glanceManager.getGlanceIdBy(appWidgetId)
+                    WaterWidget().update(context, glanceId)
+                }
+            }
+        }
+    }
 }
 
 class AddWaterAction : ActionCallback {
@@ -312,7 +342,7 @@ class AddWaterAction : ActionCallback {
         WaterPrefs.triggerWidgetHaptic(context)
         WaterPrefs.recordWaterAdd(context, prefs, amountMl)
         WaterPrefs.scheduleMidnightReset(context)
-        WaterWidget().updateAll(context)
+        WaterWidget.updateAllWidgets(context)
     }
 }
 

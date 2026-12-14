@@ -1,5 +1,7 @@
 package com.example.fitnessapp.steps
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.collectAsState
@@ -13,6 +15,7 @@ import androidx.glance.ImageProvider
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.cornerRadius
@@ -34,7 +37,9 @@ import com.example.fitnessapp.MainActivity
 import com.example.fitnessapp.R
 import com.example.fitnessapp.water.WaterPrefs
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.merge
 
 private data class StepsWidgetState(
     val steps: Int,
@@ -55,23 +60,30 @@ class StepsWidget : GlanceAppWidget() {
         )
 
         val initialState = readState(prefs)
-        val stateFlow = callbackFlow {
-            val listener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
-                if (
-                    key == null ||
-                    key == WaterPrefs.KEY_STEPS ||
-                    key == WaterPrefs.KEY_STEPS_GOAL ||
-                    key == WaterPrefs.KEY_STEPS_THEME
-                ) {
-                    trySend(readState(sharedPrefs))
+        val stateFlow = merge(
+            callbackFlow {
+                val listener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
+                    if (
+                        key == null ||
+                        key == WaterPrefs.KEY_STEPS ||
+                        key == WaterPrefs.KEY_STEPS_GOAL ||
+                        key == WaterPrefs.KEY_STEPS_THEME
+                    ) {
+                        trySend(readState(sharedPrefs))
+                    }
+                }
+                prefs.registerOnSharedPreferenceChangeListener(listener)
+                trySend(readState(prefs))
+                awaitClose {
+                    prefs.unregisterOnSharedPreferenceChangeListener(listener)
+                }
+            },
+            callbackFlow {
+                refreshTrigger.collect {
+                    trySend(readState(prefs))
                 }
             }
-            prefs.registerOnSharedPreferenceChangeListener(listener)
-            trySend(readState(prefs))
-            awaitClose {
-                prefs.unregisterOnSharedPreferenceChangeListener(listener)
-            }
-        }
+        )
 
         provideContent {
             val state by stateFlow.collectAsState(initial = initialState)
@@ -141,6 +153,25 @@ class StepsWidget : GlanceAppWidget() {
                     color = ColorProvider(accentColor),
                     backgroundColor = ColorProvider(trackColor)
                 )
+            }
+        }
+    }
+
+    companion object {
+        private val refreshTrigger = MutableStateFlow(0)
+
+        suspend fun updateAllWidgets(context: Context) {
+            refreshTrigger.value += 1
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            val glanceManager = GlanceAppWidgetManager(context)
+            val ids = appWidgetManager.getAppWidgetIds(
+                ComponentName(context, StepsWidgetReceiver::class.java)
+            )
+            ids.forEach { appWidgetId ->
+                runCatching {
+                    val glanceId = glanceManager.getGlanceIdBy(appWidgetId)
+                    StepsWidget().update(context, glanceId)
+                }
             }
         }
     }

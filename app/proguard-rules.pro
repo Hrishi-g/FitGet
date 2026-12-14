@@ -1,0 +1,9 @@
+-keep class com.example.fitnessapp.steps.StepsWidget
+-keep class com.example.fitnessapp.steps.StepsWidgetReceiver
+-keep class com.example.fitnessapp.water.WaterWidget
+-keep class com.example.fitnessapp.water.WaterWidgetReceiver
+-keep class com.example.fitnessapp.water.AddWaterAction
+-keep class com.example.fitnessapp.water.MidnightResetReceiver
+-keep class * extends androidx.glance.appwidget.GlanceAppWidget
+-keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver
+-keep class * extends androidx.glance.appwidget.action.ActionCallback
